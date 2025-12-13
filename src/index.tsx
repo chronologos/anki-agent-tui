@@ -6,7 +6,7 @@ import { App } from './app.js';
 import { useStore } from './state.js';
 import { loadSource } from './utils/source-loader.js';
 import { orchestrator } from './agents/orchestrator.js';
-import { cardsToAnkiNotes } from './utils/anki-client.js';
+import { exportCardsToAnki } from './utils/anki-client.js';
 
 // Parse CLI args
 const args = process.argv.slice(2);
@@ -51,11 +51,22 @@ async function main() {
 
     store.addActivity('card-creator', `Exporting ${approved.length} cards to Anki...`, 'info');
 
-    // TODO: Call mcp__anki__batch_create_notes via Agent SDK
-    // const notes = cardsToAnkiNotes(approved, 'Default');
-    // await mcp__anki__batch_create_notes({ notes });
+    try {
+      const result = await exportCardsToAnki(
+        approved,
+        'Flashcard Factory', // Default deck name
+        (msg) => store.addActivity('card-creator', msg, 'info')
+      );
 
-    store.addActivity('card-creator', `Export complete (stub - ${approved.length} cards)`, 'success');
+      if (result.failureCount > 0) {
+        store.addActivity('card-creator', `Export complete: ${result.successCount} created, ${result.failureCount} failed`, 'warn');
+      } else {
+        store.addActivity('card-creator', `Export complete: ${result.successCount} cards created`, 'success');
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      store.addActivity('card-creator', `Export failed: ${message}`, 'error');
+    }
   };
 
   // Handle user feedback

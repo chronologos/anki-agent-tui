@@ -1,7 +1,8 @@
-import type { Source, FlashCard, AgentType, ValidationResult } from '../types.js';
+import { query, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Source, FlashCard, AgentType, ValidationResult, Issue, IssueSeverity } from '../types.js';
 import { useStore } from '../state.js';
 import { createCards } from './card-creator.js';
-import { refineCard } from './card-refiner.js';
+import { refineCards } from './card-refiner.js';
 
 const MAX_ITERATIONS = 3;
 
@@ -16,6 +17,97 @@ const MAX_ITERATIONS = 3;
  * 5. StyleChecker - suggest improvements
  * 6. CardRefiner - apply fixes (if issues, max 3 iterations)
  */
+
+// Validation prompts for each agent type
+const VALIDATOR_PROMPTS: Record<string, string> = {
+  'fact-checker': `You are a fact-checking agent for Anki flashcards. Verify the technical accuracy of each card.
+
+For each card, check:
+- Are the facts stated correct?
+- Are there any misleading or incomplete claims?
+- Would an expert in the field agree with the content?
+
+Return JSON with a "results" array. Each result has:
+- "cardIndex": number (0-indexed)
+- "passed": boolean
+- "issues": array of { "message": string, "suggestion": string }`,
+
+  'readback-tester': `You are a readback testing agent. Test if each card's cloze deletion has exactly ONE correct answer.
+
+The readback test: Read the card with ___ replacing the cloze. Is there only one reasonable answer that fits?
+- Synonyms and minor phrasing variations are OK
+- Distinct concepts or multiple valid answers = FAIL
+
+Return JSON with a "results" array. Each result has:
+- "cardIndex": number (0-indexed)
+- "passed": boolean
+- "issues": array of { "message": string, "suggestion": string }`,
+
+  'quality-auditor': `You are a quality auditor for flashcard cognitive effectiveness.
+
+Check each card for:
+- Tautology: Does the question give away the answer?
+- Atomicity: Does the card test exactly one concept?
+- Effortful recall: Does it require active thinking (not pattern matching)?
+- Understanding: Does it test comprehension, not just memorization?
+
+Return JSON with a "results" array. Each result has:
+- "cardIndex": number (0-indexed)
+- "passed": boolean
+- "issues": array of { "message": string, "suggestion": string }`,
+
+  'style-checker': `You are a style checker for Anki flashcards.
+
+Check each card for:
+- Cloze placement: Is the cloze at sentence end (question format preferred)?
+- HTML formatting: Uses <code>, <b>, <i> not markdown?
+- Clarity: Is the phrasing clear and concise?
+- Single vs multi-cloze: Is the choice appropriate?
+
+Return JSON with a "results" array. Each result has:
+- "cardIndex": number (0-indexed)
+- "passed": boolean
+- "issues": array of { "message": string, "suggestion": string }`,
+};
+
+const VALIDATION_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    results: {
+      type: 'array' as const,
+      items: {
+        type: 'object' as const,
+        properties: {
+          cardIndex: { type: 'number' as const },
+          passed: { type: 'boolean' as const },
+          issues: {
+            type: 'array' as const,
+            items: {
+              type: 'object' as const,
+              properties: {
+                message: { type: 'string' as const },
+                suggestion: { type: 'string' as const },
+              },
+              required: ['message'] as const,
+            },
+          },
+        },
+        required: ['cardIndex', 'passed', 'issues'] as const,
+      },
+    },
+  },
+  required: ['results'] as const,
+};
+
+// Map agent types to severity levels
+const AGENT_SEVERITY: Record<AgentType, IssueSeverity> = {
+  'fact-checker': 'error',
+  'readback-tester': 'error',
+  'quality-auditor': 'warning',
+  'style-checker': 'suggestion',
+  'card-creator': 'error',
+  'card-refiner': 'warning',
+};
 
 export class Orchestrator {
   private addActivity(agent: AgentType, message: string, level: 'info' | 'warn' | 'error' | 'success' = 'info', cardId?: string) {
@@ -64,33 +156,36 @@ export class Orchestrator {
 
     for (let iteration = 1; iteration <= MAX_ITERATIONS; iteration++) {
       store.incrementIteration();
-      this.addActivity('card-creator', `Starting validation iteration ${iteration}/${MAX_ITERATIONS}`, 'info');
+      this.addActivity('card-creator', `Validation iteration ${iteration}/${MAX_ITERATIONS}`, 'info');
+
+      // Get cards that need validation
+      const cardsToValidate = useStore.getState().cards.filter(
+        (c) => c.status !== 'approved' && c.status !== 'rejected'
+      );
+
+      if (cardsToValidate.length === 0) {
+        this.addActivity('card-creator', 'No cards to validate', 'info');
+        break;
+      }
 
       // Run validators sequentially
-      const allResults: ValidationResult[] = [];
-
-      // Fact checker
       store.setStage('fact-checking');
-      const factResults = await this.runValidator('fact-checker');
-      allResults.push(...factResults);
+      await this.runValidator('fact-checker', cardsToValidate);
 
-      // Readback tester
       store.setStage('readback-testing');
-      const readbackResults = await this.runValidator('readback-tester');
-      allResults.push(...readbackResults);
+      await this.runValidator('readback-tester', cardsToValidate);
 
-      // Quality auditor
       store.setStage('quality-auditing');
-      const qualityResults = await this.runValidator('quality-auditor');
-      allResults.push(...qualityResults);
+      await this.runValidator('quality-auditor', cardsToValidate);
 
-      // Style checker
       store.setStage('style-checking');
-      const styleResults = await this.runValidator('style-checker');
-      allResults.push(...styleResults);
+      await this.runValidator('style-checker', cardsToValidate);
 
       // Check if any cards have issues
-      const cardsWithIssues = store.cards.filter((c) => c.issues.length > 0 && c.status !== 'approved' && c.status !== 'rejected');
+      const currentCards = useStore.getState().cards;
+      const cardsWithIssues = currentCards.filter(
+        (c) => c.issues.length > 0 && c.status !== 'approved' && c.status !== 'rejected'
+      );
 
       if (cardsWithIssues.length === 0) {
         this.addActivity('card-creator', 'All cards passed validation!', 'success');
@@ -114,47 +209,102 @@ export class Orchestrator {
       }
     }
 
-    store.setStage('complete');
+    finalStore.setStage('complete');
     this.addActivity('card-creator', 'Pipeline complete', 'success');
   }
 
   /**
-   * Run a validation agent on all pending cards
-   *
-   * TODO: Integrate with Claude Agent SDK subagent types
+   * Run a validation agent on cards using Claude Agent SDK
    */
-  private async runValidator(agent: AgentType): Promise<ValidationResult[]> {
+  private async runValidator(agentType: AgentType, cards: FlashCard[]): Promise<ValidationResult[]> {
     const store = useStore.getState();
-    const cards = store.cards.filter((c) => c.status !== 'approved' && c.status !== 'rejected');
 
-    store.setAgentActive(agent, true);
-    this.addActivity(agent, `Validating ${cards.length} cards...`, 'info');
-
-    // TODO: Replace with actual subagent call
-    // const result = await Task({
-    //   subagent_type: `anki-${agent}`,
-    //   prompt: buildValidationPrompt(cards, agent),
-    //   ...
-    // });
-
-    await delay(500);
-
-    const results: ValidationResult[] = [];
-
-    // Stub: simulate validation (real implementation uses subagents)
-    for (const card of cards) {
-      results.push({
-        cardId: card.id,
-        agent,
-        passed: true,
-        issues: [],
-      });
+    if (!VALIDATOR_PROMPTS[agentType]) {
+      return [];
     }
 
-    this.addActivity(agent, `Validation complete`, 'success');
-    store.setAgentActive(agent, false);
+    store.setAgentActive(agentType, true);
+    this.addActivity(agentType, `Validating ${cards.length} cards...`, 'info');
 
-    return results;
+    try {
+      // Build card list for prompt
+      const cardList = cards.map((c, i) => {
+        const text = agentType === 'readback-tester'
+          ? c.text.replace(/\{\{c\d+::([^}]+)\}\}/g, '___') // Replace clozes with blanks
+          : c.text;
+        return `Card ${i + 1}: ${text}`;
+      }).join('\n\n');
+
+      const prompt = `${VALIDATOR_PROMPTS[agentType]}
+
+## Cards to Validate
+
+${cardList}`;
+
+      const queryGen = query({
+        prompt,
+        options: {
+          model: 'claude-sonnet-4-20250514',
+          permissionMode: 'bypassPermissions',
+          allowDangerouslySkipPermissions: true,
+          outputFormat: {
+            type: 'json_schema',
+            schema: VALIDATION_SCHEMA,
+          },
+        },
+      });
+
+      // Consume the async generator to get the result
+      let result: SDKResultMessage | undefined;
+      for await (const message of queryGen) {
+        if (message.type === 'result') {
+          result = message;
+        }
+      }
+
+      if (!result || result.subtype !== 'success') {
+        throw new Error('Failed to get response from Claude');
+      }
+
+      const parsed = result.structured_output as { results: Array<{ cardIndex: number; passed: boolean; issues: Array<{ message: string; suggestion?: string }> }> };
+      const results: ValidationResult[] = [];
+
+      // Process results and add issues to cards
+      for (const r of parsed.results) {
+        const card = cards[r.cardIndex];
+        if (!card) continue;
+
+        const issues: Omit<Issue, 'id'>[] = r.issues.map((issue) => ({
+          agent: agentType,
+          severity: AGENT_SEVERITY[agentType],
+          message: issue.message,
+          suggestion: issue.suggestion,
+        }));
+
+        if (issues.length > 0) {
+          store.addCardIssues(card.id, issues);
+          this.addActivity(agentType, `Issues found`, 'warn', card.id);
+        }
+
+        results.push({
+          cardId: card.id,
+          agent: agentType,
+          passed: r.passed,
+          issues,
+        });
+      }
+
+      const passedCount = results.filter((r) => r.passed).length;
+      this.addActivity(agentType, `${passedCount}/${cards.length} passed`, passedCount === cards.length ? 'success' : 'info');
+      store.setAgentActive(agentType, false);
+
+      return results;
+    } catch (error) {
+      store.setAgentActive(agentType, false);
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.addActivity(agentType, `Error: ${message}`, 'error');
+      return [];
+    }
   }
 
   /**
@@ -162,31 +312,43 @@ export class Orchestrator {
    */
   private async refineCardsWithIssues(cards: FlashCard[]): Promise<void> {
     const store = useStore.getState();
+    const globalFeedback = store.globalFeedback;
 
     this.addActivity('card-refiner', `Refining ${cards.length} cards...`, 'info');
 
-    for (const card of cards) {
-      const result = await refineCard(
-        { card, issues: card.issues },
-        (msg) => this.addActivity('card-refiner', msg, 'info', card.id)
-      );
+    const refinedCards = await refineCards(
+      cards,
+      globalFeedback,
+      (msg) => this.addActivity('card-refiner', msg, 'info')
+    );
 
-      // Update card with refined content
-      store.updateCard(card.id, {
-        text: result.text,
-        extra: result.extra,
-        tags: result.tags,
+    // Update cards with refined content
+    for (let i = 0; i < cards.length; i++) {
+      const original = cards[i];
+      const refined = refinedCards[i];
+      if (!refined) continue;
+
+      store.updateCard(original.id, {
+        text: refined.text,
+        extra: refined.extra,
+        tags: refined.tags,
       });
 
       // Clear old issues for next validation round
-      store.clearCardIssues(card.id);
+      store.clearCardIssues(original.id);
+    }
+
+    // Clear global feedback after applying
+    if (globalFeedback.length > 0) {
+      store.clearGlobalFeedback();
+      this.addActivity('card-refiner', `Applied ${globalFeedback.length} global feedback items`, 'info');
     }
 
     this.addActivity('card-refiner', `Refinement complete`, 'success');
   }
 
   /**
-   * Handle user feedback on a specific card
+   * Handle user feedback on a specific card (immediate refinement)
    */
   async handleUserFeedback(cardId: string, feedback: string): Promise<void> {
     const store = useStore.getState();
@@ -194,27 +356,26 @@ export class Orchestrator {
 
     if (!card) return;
 
-    this.addActivity('card-refiner', `Processing feedback: "${feedback.slice(0, 50)}..."`, 'info', cardId);
+    this.addActivity('card-refiner', `Processing feedback...`, 'info', cardId);
 
-    const result = await refineCard(
-      { card, issues: card.issues, userFeedback: feedback },
+    const refinedCards = await refineCards(
+      [card],
+      [feedback],
       (msg) => this.addActivity('card-refiner', msg, 'info', cardId)
     );
 
-    store.updateCard(cardId, {
-      text: result.text,
-      extra: result.extra,
-      tags: result.tags,
-      status: 'pending', // Re-validate after feedback
-    });
+    if (refinedCards[0]) {
+      store.updateCard(cardId, {
+        text: refinedCards[0].text,
+        extra: refinedCards[0].extra,
+        tags: refinedCards[0].tags,
+        status: 'pending', // Re-validate after feedback
+      });
 
-    store.clearCardIssues(cardId);
-    this.addActivity('card-refiner', `Card updated based on feedback`, 'success', cardId);
+      store.clearCardIssues(cardId);
+      this.addActivity('card-refiner', `Card updated`, 'success', cardId);
+    }
   }
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // Singleton instance

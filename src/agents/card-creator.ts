@@ -1,4 +1,5 @@
-import type { FlashCard, Source } from '../types.js';
+import { query, type SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { Source } from '../types.js';
 import { useStore } from '../state.js';
 
 /**
@@ -43,13 +44,32 @@ const CARD_CREATOR_PROMPT = `You are a flashcard creation expert. Create high-qu
 - Test understanding, not just recall
 - Require active thinking
 
-Output JSON array of cards with "text", optional "extra", and "tags" fields.`;
+Return a JSON object with a "cards" array. Each card has:
+- "text": the card text with {{c1::cloze}} deletions (required)
+- "extra": additional context shown after answer (optional)
+- "tags": array of tags for organization (required, can be empty)`;
+
+const CARD_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    cards: {
+      type: 'array' as const,
+      items: {
+        type: 'object' as const,
+        properties: {
+          text: { type: 'string' as const, description: 'Card text with {{c1::cloze}} deletions' },
+          extra: { type: 'string' as const, description: 'Additional context shown after answer' },
+          tags: { type: 'array' as const, items: { type: 'string' as const }, description: 'Tags for organization' },
+        },
+        required: ['text', 'tags'] as const,
+      },
+    },
+  },
+  required: ['cards'] as const,
+};
 
 /**
- * Create cards from source material
- *
- * TODO: Integrate with Claude Agent SDK
- * For now, this is a stub that will be called by the orchestrator
+ * Create cards from source material using Claude Agent SDK
  */
 export async function createCards(
   source: Source,
@@ -60,32 +80,57 @@ export async function createCards(
   store.setAgentActive('card-creator', true);
   onProgress('Analyzing source material...');
 
-  // TODO: Replace with actual Agent SDK call
-  // const result = await query({
-  //   prompt: `${CARD_CREATOR_PROMPT}\n\nSource:\n${source.content}`,
-  //   options: {
-  //     outputFormat: {
-  //       type: 'json_schema',
-  //       schema: CardBatchSchema
-  //     }
-  //   }
-  // });
+  try {
+    const prompt = `${CARD_CREATOR_PROMPT}
 
-  // Placeholder - in real implementation, this calls Claude
-  onProgress('Extracting concepts...');
-  await delay(500);
+## Source Material
+${source.content}
 
-  onProgress('Generating cards...');
-  await delay(500);
+Create flashcards that capture the key concepts from this material.`;
 
-  store.setAgentActive('card-creator', false);
+    onProgress('Generating cards with Claude...');
 
-  // Return empty for now - real implementation will return cards from Claude
-  return { cards: [] };
-}
+    const queryGen = query({
+      prompt,
+      options: {
+        model: 'claude-sonnet-4-20250514',
+        permissionMode: 'bypassPermissions',
+        allowDangerouslySkipPermissions: true,
+        outputFormat: {
+          type: 'json_schema',
+          schema: CARD_SCHEMA,
+        },
+      },
+    });
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+    // Consume the async generator to get the result
+    let result: SDKResultMessage | undefined;
+    for await (const message of queryGen) {
+      if (message.type === 'result') {
+        result = message;
+      }
+    }
+
+    if (!result || result.subtype !== 'success') {
+      throw new Error('Failed to get response from Claude');
+    }
+
+    onProgress('Parsing response...');
+
+    // Extract structured output
+    const parsed = result.structured_output as CardCreatorResult;
+    if (!parsed?.cards || !Array.isArray(parsed.cards)) {
+      throw new Error('Invalid response: missing cards array');
+    }
+
+    store.setAgentActive('card-creator', false);
+    return parsed;
+  } catch (error) {
+    store.setAgentActive('card-creator', false);
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    onProgress(`Error: ${message}`);
+    throw error;
+  }
 }
 
 export { CARD_CREATOR_PROMPT };

@@ -30,6 +30,7 @@ interface AppState {
   updateCard: (id: string, updates: Partial<FlashCard>) => void;
   updateCardStatus: (id: string, status: CardStatus) => void;
   addCardIssue: (cardId: string, issue: Omit<Issue, 'id'>) => void;
+  addCardIssues: (cardId: string, issues: Omit<Issue, 'id'>[]) => void;
   clearCardIssues: (cardId: string, agent?: AgentType) => void;
   addCardFeedback: (cardId: string, feedback: string) => void;
   setSelectedIndex: (index: number) => void;
@@ -145,6 +146,17 @@ export const useStore = create<AppState>((set, get) => ({
       cards: state.cards.map((card) =>
         card.id === cardId
           ? { ...card, issues: [...card.issues, issueWithId], status: 'issues' }
+          : card
+      ),
+    }));
+  },
+
+  addCardIssues: (cardId, issues) => {
+    const issuesWithIds: Issue[] = issues.map((issue) => ({ ...issue, id: nanoid() }));
+    set((state) => ({
+      cards: state.cards.map((card) =>
+        card.id === cardId
+          ? { ...card, issues: [...card.issues, ...issuesWithIds], status: 'issues' }
           : card
       ),
     }));
