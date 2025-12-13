@@ -5,9 +5,10 @@ import { useStore } from '../state.js';
 const KEYBINDS = {
   activity: '[Tab] Switch pane  [q] Quit',
   cards: {
-    list: '[Tab] Pane  [↑↓] Navigate  [Enter] Detail  [a] Approve  [r] Reject  [f] Feedback  [e] Export  [q] Quit',
+    list: '[Tab] Pane  [↑↓] Nav  [a] Approve  [r] Reject  [f] Card feedback  [g] Global feedback  [e] Export  [q] Quit',
     detail: '[Esc] Back  [a] Approve  [r] Reject  [f] Feedback',
     feedback: '[Enter] Submit  [Esc] Cancel',
+    'global-feedback': '[Enter] Add to queue  [Esc] Done',
   },
 };
 
@@ -21,7 +22,7 @@ export function StatusBar() {
   if (focusedPane === 'activity') {
     keybindText = KEYBINDS.activity;
   } else {
-    keybindText = KEYBINDS.cards[cardPaneView];
+    keybindText = KEYBINDS.cards[cardPaneView] ?? KEYBINDS.cards.list;
   }
 
   return (

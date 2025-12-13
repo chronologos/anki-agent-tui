@@ -102,7 +102,7 @@ export interface ValidationResult {
 
 export type PaneType = 'activity' | 'cards';
 
-export type CardPaneView = 'list' | 'detail' | 'feedback';
+export type CardPaneView = 'list' | 'detail' | 'feedback' | 'global-feedback';
 
 // ============================================================================
 // Anki MCP Types

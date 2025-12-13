@@ -7,9 +7,11 @@ import { StatusBar } from './StatusBar.js';
 interface LayoutProps {
   onFeedbackSubmit: (feedback: string) => void;
   onFeedbackCancel: () => void;
+  onGlobalFeedbackSubmit: (feedback: string) => void;
+  onGlobalFeedbackCancel: () => void;
 }
 
-export function Layout({ onFeedbackSubmit, onFeedbackCancel }: LayoutProps) {
+export function Layout({ onFeedbackSubmit, onFeedbackCancel, onGlobalFeedbackSubmit, onGlobalFeedbackCancel }: LayoutProps) {
   return (
     <Box flexDirection="column" width="100%">
       <Box flexDirection="row" height={20}>
@@ -17,6 +19,8 @@ export function Layout({ onFeedbackSubmit, onFeedbackCancel }: LayoutProps) {
         <CardPane
           onFeedbackSubmit={onFeedbackSubmit}
           onFeedbackCancel={onFeedbackCancel}
+          onGlobalFeedbackSubmit={onGlobalFeedbackSubmit}
+          onGlobalFeedbackCancel={onGlobalFeedbackCancel}
         />
       </Box>
       <StatusBar />

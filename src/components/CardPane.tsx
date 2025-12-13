@@ -4,13 +4,16 @@ import { useStore } from '../state.js';
 import { CardList } from './CardList.js';
 import { CardDetail } from './CardDetail.js';
 import { FeedbackInput } from './FeedbackInput.js';
+import { GlobalFeedbackInput } from './GlobalFeedbackInput.js';
 
 interface CardPaneProps {
   onFeedbackSubmit: (feedback: string) => void;
   onFeedbackCancel: () => void;
+  onGlobalFeedbackSubmit: (feedback: string) => void;
+  onGlobalFeedbackCancel: () => void;
 }
 
-export function CardPane({ onFeedbackSubmit, onFeedbackCancel }: CardPaneProps) {
+export function CardPane({ onFeedbackSubmit, onFeedbackCancel, onGlobalFeedbackSubmit, onGlobalFeedbackCancel }: CardPaneProps) {
   const focusedPane = useStore((s) => s.focusedPane);
   const cardPaneView = useStore((s) => s.cardPaneView);
   const cards = useStore((s) => s.cards);
@@ -46,6 +49,12 @@ export function CardPane({ onFeedbackSubmit, onFeedbackCancel }: CardPaneProps) 
           <FeedbackInput
             onSubmit={onFeedbackSubmit}
             onCancel={onFeedbackCancel}
+          />
+        )}
+        {cardPaneView === 'global-feedback' && (
+          <GlobalFeedbackInput
+            onSubmit={onGlobalFeedbackSubmit}
+            onCancel={onGlobalFeedbackCancel}
           />
         )}
       </Box>

@@ -20,6 +20,7 @@ export function App({ onExport, onFeedback }: AppProps) {
   const updateCardStatus = useStore((s) => s.updateCardStatus);
   const getSelectedCard = useStore((s) => s.getSelectedCard);
   const addCardFeedback = useStore((s) => s.addCardFeedback);
+  const addGlobalFeedback = useStore((s) => s.addGlobalFeedback);
 
   const handleFeedbackSubmit = useCallback(
     async (feedback: string) => {
@@ -37,6 +38,18 @@ export function App({ onExport, onFeedback }: AppProps) {
     setCardPaneView('list');
   }, [setCardPaneView]);
 
+  const handleGlobalFeedbackSubmit = useCallback(
+    (feedback: string) => {
+      addGlobalFeedback(feedback);
+      // Stay in global feedback mode to allow adding more
+    },
+    [addGlobalFeedback]
+  );
+
+  const handleGlobalFeedbackCancel = useCallback(() => {
+    setCardPaneView('list');
+  }, [setCardPaneView]);
+
   useInput((input, key) => {
     // Global keys
     if (input === 'q') {
@@ -51,10 +64,17 @@ export function App({ onExport, onFeedback }: AppProps) {
 
     // Card pane focused
     if (focusedPane === 'cards') {
-      // Feedback mode - handled by TextInput
+      // Feedback modes - handled by TextInput
       if (cardPaneView === 'feedback') {
         if (key.escape) {
           handleFeedbackCancel();
+        }
+        return;
+      }
+
+      if (cardPaneView === 'global-feedback') {
+        if (key.escape) {
+          handleGlobalFeedbackCancel();
         }
         return;
       }
@@ -99,6 +119,11 @@ export function App({ onExport, onFeedback }: AppProps) {
         return;
       }
 
+      if (input === 'g') {
+        setCardPaneView('global-feedback');
+        return;
+      }
+
       if (input === 'e') {
         onExport();
         return;
@@ -110,6 +135,8 @@ export function App({ onExport, onFeedback }: AppProps) {
     <Layout
       onFeedbackSubmit={handleFeedbackSubmit}
       onFeedbackCancel={handleFeedbackCancel}
+      onGlobalFeedbackSubmit={handleGlobalFeedbackSubmit}
+      onGlobalFeedbackCancel={handleGlobalFeedbackCancel}
     />
   );
 }

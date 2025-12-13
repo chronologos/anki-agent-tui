@@ -59,6 +59,11 @@ interface AppState {
   setCardPaneView: (view: CardPaneView) => void;
   togglePane: () => void;
 
+  // Global feedback (applies to all cards in next refinement)
+  globalFeedback: string[];
+  addGlobalFeedback: (feedback: string) => void;
+  clearGlobalFeedback: () => void;
+
   // Reset
   reset: () => void;
 }
@@ -77,6 +82,7 @@ const initialState = {
   activeAgents: new Set<AgentType>(),
   focusedPane: 'activity' as PaneType,
   cardPaneView: 'list' as CardPaneView,
+  globalFeedback: [] as string[],
 };
 
 // ============================================================================
@@ -250,6 +256,17 @@ export const useStore = create<AppState>((set, get) => ({
       focusedPane: state.focusedPane === 'activity' ? 'cards' : 'activity',
     }));
   },
+
+  // Global feedback
+  globalFeedback: initialState.globalFeedback,
+
+  addGlobalFeedback: (feedback) => {
+    set((state) => ({
+      globalFeedback: [...state.globalFeedback, feedback],
+    }));
+  },
+
+  clearGlobalFeedback: () => set({ globalFeedback: [] }),
 
   // Reset
   reset: () => set(initialState),
