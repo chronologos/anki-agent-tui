@@ -183,37 +183,40 @@ interface Activity {
 
 ---
 
-## TODOs
+## Implementation Status
 
-### Phase 1: Project Scaffolding
-- [ ] Initialize package.json with dependencies
-- [ ] Create tsconfig.json (ES2022, NodeNext, react-jsx)
-- [ ] Create src/ directory structure
-- [ ] Create src/types.ts with all interfaces
+All phases complete. ✓
 
-### Phase 2: State & Utilities
-- [ ] Implement src/state.ts (Zustand store)
-- [ ] Create src/utils/source-loader.ts (text/file/URL handling)
-- [ ] Create src/utils/anki-client.ts (MCP tool wrappers)
+### Phase 1: Project Scaffolding ✓
+- [x] Initialize package.json with dependencies
+- [x] Create tsconfig.json (ES2022, NodeNext, react-jsx)
+- [x] Create src/ directory structure
+- [x] Create src/types.ts with all interfaces
 
-### Phase 3: UI Components
-- [ ] Build src/components/Layout.tsx (two-pane container)
-- [ ] Build src/components/ActivityPane.tsx (scrollable log)
-- [ ] Build src/components/CardList.tsx (card list with status icons)
-- [ ] Build src/components/CardDetail.tsx (expanded view)
-- [ ] Build src/components/FeedbackInput.tsx (text input)
-- [ ] Build src/components/StatusBar.tsx (keybind hints)
-- [ ] Wire up src/components/CardPane.tsx (combines list/detail/feedback)
-- [ ] Wire up src/app.tsx (main app with keyboard handling)
+### Phase 2: State & Utilities ✓
+- [x] Implement src/state.ts (Zustand store)
+- [x] Create src/utils/source-loader.ts (text/file/URL handling)
+- [x] Create src/utils/anki-client.ts (AnkiConnect HTTP client)
 
-### Phase 4: Agent Pipeline
-- [ ] Implement src/agents/card-creator.ts (uses Agent SDK)
-- [ ] Implement src/agents/orchestrator.ts (coordinates pipeline)
-- [ ] Implement src/agents/card-refiner.ts (handles feedback)
-- [ ] Connect agents to UI state updates (streaming activities)
+### Phase 3: UI Components ✓
+- [x] Build src/components/Layout.tsx (two-pane container)
+- [x] Build src/components/ActivityPane.tsx (scrollable log)
+- [x] Build src/components/CardList.tsx (card list with status icons)
+- [x] Build src/components/CardDetail.tsx (expanded view)
+- [x] Build src/components/FeedbackInput.tsx (text input)
+- [x] Build src/components/GlobalFeedbackInput.tsx (batch feedback)
+- [x] Build src/components/StatusBar.tsx (keybind hints)
+- [x] Wire up src/components/CardPane.tsx (combines list/detail/feedback)
+- [x] Wire up src/app.tsx (main app with keyboard handling)
 
-### Phase 5: Integration
-- [ ] Wire up src/index.tsx CLI entry point
-- [ ] Add source input flow (prompt user or accept arg)
-- [ ] Implement export flow (batch create in Anki via MCP)
-- [ ] End-to-end testing
+### Phase 4: Agent Pipeline ✓
+- [x] Implement src/agents/card-creator.ts (uses Claude Agent SDK `query()`)
+- [x] Implement src/agents/orchestrator.ts (coordinates pipeline with 4 validators)
+- [x] Implement src/agents/card-refiner.ts (handles feedback)
+- [x] Connect agents to UI state updates (streaming activities)
+
+### Phase 5: Integration ✓
+- [x] Wire up src/index.tsx CLI entry point
+- [x] Add source input flow (prompt user or accept arg)
+- [x] Implement export flow (batch create via AnkiConnect HTTP)
+- [ ] End-to-end testing (manual testing done, automated tests pending)
