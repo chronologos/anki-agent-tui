@@ -8,7 +8,7 @@ interface GlobalFeedbackInputProps {
   onCancel: () => void;
 }
 
-export function GlobalFeedbackInput({ onSubmit, onCancel }: GlobalFeedbackInputProps) {
+export function GlobalFeedbackInput({ onSubmit, onCancel: _onCancel }: GlobalFeedbackInputProps) {
   const [value, setValue] = useState('');
   const globalFeedback = useStore((s) => s.globalFeedback);
 

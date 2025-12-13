@@ -134,7 +134,7 @@ export async function exportCardsToAnki(
   const noteIds = await ankiClient.addNotes(notes);
 
   // Process results
-  const results: AnkiCreateResult[] = noteIds.map((id, i) => ({
+  const results: AnkiCreateResult[] = noteIds.map((id, _i) => ({
     noteId: id ?? 0,
     success: id !== null,
     error: id === null ? 'Failed to create note (possibly duplicate)' : undefined,

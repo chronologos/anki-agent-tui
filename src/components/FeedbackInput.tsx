@@ -8,7 +8,7 @@ interface FeedbackInputProps {
   onCancel: () => void;
 }
 
-export function FeedbackInput({ onSubmit, onCancel }: FeedbackInputProps) {
+export function FeedbackInput({ onSubmit, onCancel: _onCancel }: FeedbackInputProps) {
   const [value, setValue] = useState('');
   const card = useStore((s) => s.getSelectedCard());
 

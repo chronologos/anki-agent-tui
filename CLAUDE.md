@@ -172,4 +172,12 @@ Export uses AnkiConnect (HTTP API on `localhost:8765`):
 pnpm dev              # Run in development
 pnpm dev <source>     # Run with source (file/URL/text)
 pnpm build            # Compile TypeScript
+
+# Quality checks
+pnpm check            # Type-check and lint
+pnpm check:fix        # Auto-fix style issues
+
+# Testing
+pnpm test --run --no-color           # Run full test suite
+pnpm test --run <path>.test.ts       # Run a single test file
 ```
