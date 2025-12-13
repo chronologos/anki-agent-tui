@@ -1,0 +1,11 @@
+{
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "anki"
+  ],
+  "permissions": {
+    "allow": [
+      "mcp__anki__list_decks"
+    ]
+  }
+}
